@@ -9,6 +9,7 @@ import {
 import { api, currentUser, errMsg, money, fmtDate } from "../api";
 import { Card, Button, Field, Spinner, Alert, Tabs, inputCls } from "../components/ui";
 import StatusBadge from "../components/StatusBadge";
+import { useCurrency } from "../currency";
 
 const TIER_STYLE = {
   "Group of Eight": "bg-amber-100 text-amber-800",
@@ -17,6 +18,7 @@ const TIER_STYLE = {
 };
 
 export default function UniversityDetail({ portal = false }) {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const { id } = useParams();
   const location = useLocation();
   const user = currentUser();
@@ -188,6 +190,7 @@ function Fact({ icon: Icon, label, value }) {
 }
 
 function Overview({ data }) {
+  const { rate } = useCurrency(); // live AUD -> INR rate for the "in lakh" line
   const u = data.university;
   const c = data.cost_snapshot;
   return (
@@ -228,7 +231,7 @@ function Overview({ data }) {
           <span>Total</span>
           <span>{money(c.total)}</span>
         </div>
-        <p className="text-xs text-slate-500 mt-1">≈ ₹{Math.round((c.total * 55) / 100000).toLocaleString("en-IN")} lakh</p>
+        <p className="text-xs text-slate-500 mt-1">≈ ₹{Math.round((c.total * rate) / 100000).toLocaleString("en-IN")} lakh</p>
         <h3 className="font-semibold text-[#1e1147] mt-6 mb-2 text-sm">Entry requirements (by level)</h3>
         {data.criteria.map((r) => (
           <div key={r.level} className="text-xs text-slate-600 py-1">

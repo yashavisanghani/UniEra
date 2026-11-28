@@ -1,8 +1,9 @@
 // All student applications with status filter + search. Each row links to the review page.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Search, FileText } from "lucide-react";
 import { adminApi, errMsg, fmtDate } from "../../api";
+import { useLiveRefresh } from "../../live";
 import { Card, Spinner, Alert, Empty, PageTitle, inputCls } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
 
@@ -15,6 +16,8 @@ export default function AdminApplications() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [tick, setTick] = useState(0);
 
   const handleError = (e) => {
     if (e?.response?.status === 401) {
@@ -42,7 +45,10 @@ export default function AdminApplications() {
     }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, search]);
+  }, [status, search, tick]);
+
+  // a student just submitted, or a status moved: reload the list in place
+  useLiveRefresh(useCallback(() => setTick((n) => n + 1), []));
 
   const pickStatus = (s) => setParams(s === "All" ? {} : { status: s });
 

@@ -4,10 +4,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Heart, Lock, Award } from "lucide-react";
-import { api, currentUser, errMsg } from "../api";
+import { api, currentUser, errMsg, money } from "../api";
 import { Card, Spinner, Alert, Empty, PageTitle } from "../components/ui";
+import { useCurrency } from "../currency";
 
 export default function Scholarships({ portal }) {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [options, setOptions] = useState({ cities: [], levels: [], fields: [], tiers: [] });
   const [filters, setFilters] = useState({ level: "All", field: "All", tier: "All", city: "All" });
@@ -73,7 +75,7 @@ export default function Scholarships({ portal }) {
     <>
       <div className="flex flex-wrap gap-6 py-6 text-sm text-slate-600">
         <span><strong className="text-[#1e1147] text-lg">{scholarships.length}</strong> scholarships found</span>
-        <span><strong className="text-[#1e1147] text-lg">A${totalValue.toLocaleString()}</strong> total value</span>
+        <span><strong className="text-[#1e1147] text-lg">{money(totalValue)}</strong> total value</span>
         {portal && (
           <Link to="/portal/shortlist" className="text-[#7c3aed] hover:underline">
             {shortlisted.length} shortlisted →
@@ -119,7 +121,7 @@ export default function Scholarships({ portal }) {
                 <p className="text-xs text-slate-400 mb-4">{s.city} &middot; {s.uni_tier}</p>
 
                 <p className="text-2xl font-bold text-[#7c3aed] mb-4">
-                  A${Number(s.amount_aud).toLocaleString()}
+                  {money(s.amount_aud)}
                 </p>
 
                 <p className="text-sm text-slate-600 mb-4">{s.description}</p>

@@ -1,6 +1,8 @@
 // Consultancy (counsellor/admin) portal layout.
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { LayoutDashboard, FileText, Users, Briefcase, LogOut, Globe } from "lucide-react";
+import { CurrencySwitch } from "../currency";
+import { LiveProvider, LiveDot } from "../live";
 
 const NAV = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -18,6 +20,7 @@ export default function AdminLayout() {
     navigate("/admin/login");
   };
   return (
+    <LiveProvider staff>
     <div className="h-screen flex bg-slate-50">
       <aside className="w-60 shrink-0 bg-slate-900 text-slate-300 hidden md:flex flex-col">
         <Link to="/admin" className="flex items-center gap-3 px-5 h-16 border-b border-white/10">
@@ -62,7 +65,9 @@ export default function AdminLayout() {
             ))}
           </div>
           <p className="text-sm text-slate-500 hidden md:block">UniEra Consultancy — Counsellor Desk</p>
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-3 text-sm">
+            <LiveDot className="hidden sm:inline-flex" />
+            <CurrencySwitch />
             <span className="w-8 h-8 rounded-full bg-amber-500 text-slate-900 font-bold flex items-center justify-center">
               {name[0]}
             </span>
@@ -76,5 +81,6 @@ export default function AdminLayout() {
         </main>
       </div>
     </div>
+    </LiveProvider>
   );
 }

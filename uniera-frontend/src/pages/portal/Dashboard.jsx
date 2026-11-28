@@ -1,6 +1,6 @@
 // Student portal home: summary of the student's journey with UniEra.
 // Data comes from one call: GET /dashboard/:uid
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   FileText, Clock, Building2, Award, AlertTriangle, Search, Heart, BookOpen, Landmark, House,
@@ -9,6 +9,9 @@ import {
 import { api, currentUser, errMsg, fmtDate, inr } from "../../api";
 import { Card, Button, Spinner, Alert, Empty, StatCard } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
+import JourneyStrip from "../../components/JourneyStrip";
+import { useCurrency } from "../../currency";
+import { useLiveRefresh } from "../../live";
 
 // The 8 stages of an application (stage_index 0..7 from the backend)
 const STAGES = ["Submitted", "Review", "Verified", "Sent", "Decision", "Accepted", "CoE", "Visa"];
@@ -41,17 +44,24 @@ const QUICK_ACTIONS = [
 ];
 
 export default function Dashboard() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api
       .get(`/dashboard/${user.id}`)
       .then((r) => setData(r.data))
       .catch((e) => setError(errMsg(e, "Could not load your dashboard")));
   }, [user.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  // the counsellor just did something — pull the new state straight away
+  useLiveRefresh(load);
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Spinner label="Loading your dashboard..." />;
@@ -61,6 +71,14 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {/* ---------- where this student is in the journey ---------- */}
+      <JourneyStrip
+        journey={data.journey}
+        stage={data.stage}
+        stageIndex={data.stage_index}
+        label={data.stage_label}
+      />
+
       {/* ---------- welcome banner ---------- */}
       <div className="rounded-2xl bg-gradient-to-r from-[#1e1147] via-[#3b1d8f] to-[#7c3aed] text-white p-6 sm:p-8 relative overflow-hidden">
         <div className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/10" />

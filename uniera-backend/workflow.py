@@ -1,4 +1,5 @@
 """Application status workflow, document checklist and notification helper."""
+import events
 
 # Big stages shown on the student's progress timeline
 STAGES = [
@@ -191,8 +192,20 @@ def timeline(status, history):
 def notify(cur, user_id, title, message, application_id=None):
     cur.execute("""INSERT INTO notifications (user_id, application_id, title, message)
                    VALUES (%s,%s,%s,%s)""", (user_id, application_id, title, message))
+    # Push the same notification straight to that student's open browser, so
+    # the portal reacts the moment a counsellor acts instead of waiting for
+    # the next page load. Delivery is best-effort: if nobody is watching, or
+    # the browser is slow, the row in `notifications` is still the record.
+    events.to_student(user_id, "notification", {
+        "title": title, "message": message, "application_id": application_id,
+    })
 
 
 def add_history(cur, application_id, status, remarks, by):
     cur.execute("""INSERT INTO application_status_history (application_id, status, remarks, changed_by)
                    VALUES (%s,%s,%s,%s)""", (application_id, status, remarks, by))
+    # The desk also wants to see movement live, without anyone refreshing.
+    events.to_staff("application_status", {
+        "application_id": application_id, "status": status,
+        "remarks": remarks, "changed_by": by,
+    })

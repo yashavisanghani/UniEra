@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Landmark, Calculator, FileCheck2, Check, Send } from "lucide-react";
 import { api, currentUser, errMsg, inr, fmtDate } from "../../api";
 import { Card, Button, Field, inputCls, Spinner, Alert, Empty, PageTitle } from "../../components/ui";
+import { useCurrency } from "../../currency";
 
 const LOAN_STEPS = ["Submitted", "Documents Collected", "Shared with Lender", "Sanctioned", "Disbursed"];
 
@@ -79,6 +80,7 @@ const EMPTY_FORM = {
 };
 
 export default function Loans() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [lenders, setLenders] = useState([]);
   const [loans, setLoans] = useState([]);

@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { CurrencyProvider } from "./currency";
 import Layout from "./components/Layout";
 import PortalLayout from "./components/PortalLayout";
 import AdminLayout from "./components/AdminLayout";
@@ -42,6 +43,7 @@ const pub = (el) => <Layout>{el}</Layout>;
 
 export default function App() {
   return (
+    <CurrencyProvider>
     <BrowserRouter>
       <Routes>
         {/* ---------- public: anyone can explore ---------- */}
@@ -91,5 +93,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
+    </CurrencyProvider>
   );
 }

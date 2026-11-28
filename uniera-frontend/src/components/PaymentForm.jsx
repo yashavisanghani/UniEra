@@ -3,11 +3,18 @@
 import { useState } from "react";
 import { CreditCard, Smartphone, Landmark, ShieldCheck, Lock } from "lucide-react";
 import { Button, Field, Alert, inputCls } from "./ui";
-import { inr } from "../api";
+
+import { useCurrency } from "../currency";
+
+// Rupees, always. The gateway charges in INR, so the amount that is actually
+// taken is shown in INR whatever the header switch says — only a secondary
+// "approx" line follows the switch.
+const rupees = (n) => `\u20b9${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
 
 const BANKS = ["State Bank of India", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank", "Bank of Baroda"];
 
 export default function PaymentForm({ amount, breakdown = [], onPay, payLabel = "Pay" }) {
+  const { isINR, rate } = useCurrency();
   const [method, setMethod] = useState("UPI");
   const [d, setD] = useState({ upi_id: "", card_number: "", card_name: "", expiry: "", cvv: "", bank: "" });
   const [loading, setLoading] = useState(false);
@@ -41,13 +48,19 @@ export default function PaymentForm({ amount, breakdown = [], onPay, payLabel = 
           {breakdown.map(([k, v]) => (
             <div key={k} className="flex justify-between text-slate-600">
               <span>{k}</span>
-              <span>{inr(v)}</span>
+              <span>{rupees(v)}</span>
             </div>
           ))}
           <div className="flex justify-between font-bold text-[#1e1147] pt-2 border-t border-slate-200">
             <span>Total payable</span>
-            <span>{inr(amount)}</span>
+            <span>{rupees(amount)}</span>
           </div>
+          {!isINR && (
+            <p className="text-right text-[11px] text-slate-400">
+              approx. A${(Number(amount) / rate).toLocaleString("en-AU", { maximumFractionDigits: 0 })} &mdash;
+              billed in rupees
+            </p>
+          )}
         </div>
       )}
 
@@ -110,7 +123,7 @@ export default function PaymentForm({ amount, breakdown = [], onPay, payLabel = 
       <Alert>{error}</Alert>
 
       <Button type="submit" size="lg" className="w-full" loading={loading}>
-        <Lock size={16} /> {loading ? "Processing payment..." : `${payLabel} ${inr(amount)}`}
+        <Lock size={16} /> {loading ? "Processing payment..." : `${payLabel} ${rupees(amount)}`}
       </Button>
       <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
         <ShieldCheck size={14} /> Secure demo gateway — no real money is charged

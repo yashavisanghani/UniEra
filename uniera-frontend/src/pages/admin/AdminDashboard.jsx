@@ -1,22 +1,27 @@
 // Consultancy desk overview: key numbers, applications by status, top universities, items needing action.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Users, UserCheck, FileText, Inbox, Search, Send, Award, FileWarning, IndianRupee, Landmark, Mail, School, ArrowRight,
+  GitBranch,
 } from "lucide-react";
 import { adminApi, errMsg, fmtDate, inr } from "../../api";
 import { Card, Spinner, Alert, Empty, PageTitle, StatCard } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
+import { stageBar } from "../../stageMeta";
+import { useCurrency } from "../../currency";
+import { useLiveRefresh } from "../../live";
 
 export default function AdminDashboard() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [attention, setAttention] = useState([]);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const http = adminApi();
-    Promise.all([
+    return Promise.all([
       http.get("/stats"),
       http.get("/applications", { params: { status: "Submitted" } }),
       http.get("/applications", { params: { status: "Documents Requested" } }),
@@ -35,6 +40,12 @@ export default function AdminDashboard() {
         setError(errMsg(e));
       });
   }, [navigate]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  // a student submitted, or a counsellor moved something: refresh in place
+  useLiveRefresh(load);
 
   if (error) return <Alert>{error}</Alert>;
   if (!stats) return <Spinner label="Loading dashboard..." />;
@@ -60,6 +71,46 @@ export default function AdminDashboard() {
         <StatCard icon={Landmark} label="Open loan requests" value={stats.open_loans} tone="amber" onClick={() => navigate("/admin/services")} />
         <StatCard icon={Mail} label="New enquiries" value={stats.new_enquiries} tone="blue" onClick={() => navigate("/admin/services")} />
       </div>
+
+
+      {/* Where every student currently is in the journey */}
+      <Card className="p-5">
+        <div className="flex items-center gap-2 mb-1">
+          <GitBranch size={18} className="text-[#7c3aed]" />
+          <h2 className="font-bold text-[#1e1147]">Students by stage</h2>
+        </div>
+        <p className="text-xs text-slate-500 mb-5">
+          Every registered student counted once, at the furthest point they have reached.
+        </p>
+        {(stats.by_stage || []).length === 0 ? (
+          <Empty icon={Users} title="No students yet" />
+        ) : (
+          <div className="space-y-3">
+            {stats.by_stage.map((st) => (
+              <div key={st.key} title={st.hint}>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-slate-700">{st.label}</span>
+                  <span className="text-slate-500">
+                    <span className="font-semibold text-slate-800">{st.count}</span>
+                    {st.count > 0 && <span className="text-xs ml-1.5">({st.percent}%)</span>}
+                  </span>
+                </div>
+                <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${stageBar(st.key)}`}
+                    style={{ width: `${st.count ? Math.max(st.percent, 3) : 0}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="text-[11px] text-slate-400 mt-5 pt-4 border-t border-slate-100">
+          Hover a stage to see what it means. Open{" "}
+          <Link to="/admin/students" className="text-[#7c3aed] hover:underline">Students</Link>{" "}
+          to filter the list by stage.
+        </p>
+      </Card>
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Applications by status — simple div bars */}

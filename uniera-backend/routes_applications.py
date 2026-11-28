@@ -6,6 +6,8 @@ from workflow import (DOC_LABEL, STUDENT_MESSAGE, STATUS_STAGE, DOC_CATALOGUE,
                       timeline, notify, add_history, required_docs)
 from routes_universities import evaluate, profile_prefill
 from uni_data import level_key
+from stages import student_stage, JOURNEY, STAGE_INDEX, STAGE_LABEL
+import events
 
 apps_bp = Blueprint("applications", __name__)
 
@@ -154,6 +156,12 @@ def create_application():
         notify(cur, user_id, "Application submitted",
                f"Your application {ref} for {course['name']} at {uni['name']} was submitted successfully.", app_id)
         conn.commit()
+        # The counsellor desk should see new work arrive without refreshing.
+        events.to_staff("application_submitted", {
+            "application_id": app_id, "app_ref": ref,
+            "student": user.get("name") or "A student",
+            "university": uni["name"], "course": course["name"],
+        })
         return jsonify(message="Application submitted successfully", application_id=app_id, app_ref=ref,
                        eligibility=verdict), 201
     finally:
@@ -416,7 +424,12 @@ def dashboard(user_id):
     tests = clean_all(cur.fetchall())
     cur.close()
     conn.close()
-    return jsonify(user=user, is_enrolled=bool(pay) and e is not None, has_profile=e is not None,
+    # where this student is in the overall UniEra journey (not per application)
+    my_stage = student_stage(e is not None, bool(pay), [a["status"] for a in apps])
+
+    return jsonify(journey=JOURNEY, stage=my_stage, stage_label=STAGE_LABEL.get(my_stage),
+                   stage_index=STAGE_INDEX.get(my_stage, 0),
+                   user=user, is_enrolled=bool(pay) and e is not None, has_profile=e is not None,
                    package=pay["package"] if pay else None, enrolled_on=pay["created_at"] if pay else None,
                    shortlist=short, loans=loans, test_prep=tests,
                    profile_completeness=profile_completeness(e),

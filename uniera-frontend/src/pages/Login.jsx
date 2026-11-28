@@ -9,7 +9,8 @@ export default function Login() {
   const location = useLocation();
   // page the user was trying to open before being sent to login (set by RequireAuth)
   const from = location.state?.from;
-  const [form, setForm] = useState({ email: "", password: "" });
+  const [form, setForm] = useState({ email: location.state?.email || "", password: "" });
+  const justSignedUp = location.state?.justSignedUp;
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -22,10 +23,8 @@ export default function Login() {
     try {
       const res = await api.post("/login", form);
       saveSession(res.data);
-      // go back to where they came from, else portal (enrolled) or home
-      if (from) navigate(from, { replace: true });
-      else if (res.data.is_enrolled) navigate("/portal", { replace: true });
-      else navigate("/", { replace: true });
+      // go back to the page they were trying to open, otherwise the home page
+      navigate(from || "/", { replace: true });
     } catch (err) {
       setError(errMsg(err, "Invalid email or password"));
     }
@@ -66,6 +65,11 @@ export default function Login() {
               </Link>
             </div>
 
+            {justSignedUp && !error && (
+              <p className="text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-sm mb-4">
+                Account created successfully! Please log in to continue.
+              </p>
+            )}
             {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
 
             <form onSubmit={handleSubmit}>

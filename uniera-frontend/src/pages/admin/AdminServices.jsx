@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { CreditCard, Landmark, BookOpen, Home as HomeIcon, Mail } from "lucide-react";
 import { adminApi, errMsg, fmtDate, inr, money } from "../../api";
 import { Card, Button, Spinner, Alert, Empty, PageTitle, Tabs, inputCls } from "../../components/ui";
+import { useCurrency } from "../../currency";
 
 const LOAN_STATUSES = ["Submitted", "Documents Collected", "Shared with Lender", "Sanctioned", "Disbursed", "Rejected"];
 const ACCOM_STATUSES = ["Requested", "Confirmed", "Cancelled"];
@@ -72,6 +73,7 @@ function LoanEditor({ loan, onSave }) {
 }
 
 export default function AdminServices() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [tab, setTab] = useState("payments");

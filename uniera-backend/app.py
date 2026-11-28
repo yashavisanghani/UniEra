@@ -4,7 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import mysql.connector
 import os
 
-from db import db, norm, table_columns, save_upload, is_paid, UPLOAD_FOLDER
+from db import db, norm, table_columns, save_upload, is_paid, fx_rate, UPLOAD_FOLDER
 from schema import ensure_tables
 from routes_universities import uni_bp
 from routes_applications import apps_bp
@@ -152,6 +152,11 @@ def enroll():
         data["declaration_agreed"] = "Yes"
 
     payload = match_payload(data, cols)
+    # Each save writes a new enrol row and the latest one wins, so the primary
+    # key must never be carried over from the row being edited — posting it
+    # back made MySQL reject the insert as a duplicate key.
+    for pk in (cols[0], "enroll_id", "id"):
+        payload.pop(pk, None)
     if not payload:
         cur.close()
         conn.close()
@@ -353,6 +358,8 @@ def estimate_cost():
     total_low = tuition_low + living + oshc + one_time
     total_high = tuition_high + living + oshc + one_time
 
+    rate = fx_rate(cur)
+
     cur2 = conn.cursor()
     cur2.execute("""INSERT INTO cost_estimates (user_id, city, level, duration_years, total_aud)
                     VALUES (%s,%s,%s,%s,%s)""",
@@ -379,12 +386,19 @@ def estimate_cost():
         ],
         "total_low_aud": total_low,
         "total_high_aud": total_high,
-        "total_low_inr": round(total_low * 55),
-        "total_high_inr": round(total_high * 55),
+        # Converted at the live rate held in app_settings, not a fixed number.
+        # The rate is reported alongside so the figure can be checked.
+        "total_low_inr": round(total_low * rate),
+        "total_high_inr": round(total_high * rate),
+        "aud_to_inr": rate,
     }), 200
 
 
 if __name__ == "__main__":
+    # threaded=True so a page holding the live-updates stream open does not
+    # block every other request; use_reloader off so that stream is not cut
+    # every time a file is touched.
     # FLASK_HOST=0.0.0.0 is set inside Docker so the container is reachable from outside
     app.run(debug=os.environ.get("FLASK_DEBUG", "1") == "1",
-            host=os.environ.get("FLASK_HOST", "127.0.0.1"), port=5000)
+            host=os.environ.get("FLASK_HOST", "127.0.0.1"),
+            port=5000, threaded=True, use_reloader=False)

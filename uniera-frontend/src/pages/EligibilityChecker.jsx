@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
+import { useCurrency } from "../currency";
+import { money } from "../api";
 
-const API = "http://127.0.0.1:5000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
 export default function EligibilityChecker() {
+  useCurrency(); // re-render when the AUD / INR switch is used
   const [levels, setLevels] = useState([]);
   const [form, setForm] = useState({ percentage: "", ielts: "", budget_aud: "", level: "Masters" });
   const [result, setResult] = useState(null);
@@ -128,7 +131,7 @@ export default function EligibilityChecker() {
                   </div>
                   <p className="text-xs text-slate-500">
                     Requires {b.required.percentage}% &middot; IELTS {b.required.ielts} &middot;
-                    A${b.required.funds_aud.toLocaleString()} funds
+                    {money(b.required.funds_aud)} funds
                   </p>
                   <p className="text-xs text-slate-400 mt-2 italic">{b.notes}</p>
                 </div>

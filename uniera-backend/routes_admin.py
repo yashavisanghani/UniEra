@@ -5,9 +5,11 @@ from functools import wraps
 from flask import Blueprint, request, jsonify, current_app, g
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from werkzeug.security import check_password_hash
-from db import db, clean, clean_all, get_user, latest_enroll, save_upload
+from db import db, clean, clean_all, get_user, latest_enroll, save_upload, fx_rate, set_setting
+import fx
 from workflow import (NEXT_STATUSES, ALL_STATUSES, DOC_LABEL, STUDENT_MESSAGE, STATUS_STAGE,
                       notify, add_history)
+from stages import stage_rows, funnel, STAGE_LABEL, JOURNEY
 from routes_applications import application_payload
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -68,12 +70,16 @@ def stats():
     cur.execute("""SELECT u.name, COUNT(*) AS c FROM applications a JOIN universities u
                    ON u.university_id=a.university_id GROUP BY u.name ORDER BY c DESC LIMIT 5""")
     top_unis = cur.fetchall()
+    # where every student currently is in the journey
+    stage_funnel = funnel(stage_rows(cur))
+    rate = fx_rate(cur)
     cur.close()
     conn.close()
     total = sum(by_status.values())
     return jsonify(
         total_applications=total, students=students, enrolled=enrolled, pending_documents=pending_docs,
         revenue_inr=revenue, open_loans=open_loans, new_enquiries=new_enquiries,
+        by_stage=stage_funnel, aud_to_inr=rate,
         new=by_status.get("Submitted", 0),
         in_review=by_status.get("Under Review", 0) + by_status.get("Documents Requested", 0)
         + by_status.get("Documents Verified", 0),
@@ -263,6 +269,7 @@ def students():
     counts = {r["user_id"]: r["c"] for r in cur.fetchall()}
     cur.execute("SELECT user_id, package FROM payments WHERE purpose='Enrollment' AND status='Success'")
     paid = {r["user_id"]: r["package"] for r in cur.fetchall()}
+    stage_map = stage_rows(cur)
     for u in users:
         uid = u[cols[0]]
         u["user_id"] = uid
@@ -270,9 +277,41 @@ def students():
         u["package"] = paid.get(uid)
         u["is_enrolled"] = uid in paid
         u["applications"] = counts.get(uid, 0)
+        u["stage"] = stage_map.get(uid, "registered")
+        u["stage_label"] = STAGE_LABEL.get(u["stage"], "Registered")
     cur.close()
     conn.close()
-    return jsonify(students=users)
+    return jsonify(students=users, journey=JOURNEY)
+
+
+# ---------------------------------------------------------------- settings
+@admin_bp.route("/settings/fx", methods=["GET", "POST"])
+@staff_required
+def settings_fx():
+    """Read or update the AUD -> INR rate used by the site-wide currency switcher."""
+    conn = db()
+    cur = conn.cursor(dictionary=True)
+    if request.method == "POST":
+        try:
+            rate = float((request.get_json() or {}).get("aud_to_inr"))
+        except (TypeError, ValueError):
+            cur.close()
+            conn.close()
+            return jsonify(error="Enter the rate as a number, e.g. 55.4"), 400
+        if not 1 <= rate <= 500:
+            cur.close()
+            conn.close()
+            return jsonify(error="That rate looks wrong — enter rupees per 1 AUD (e.g. 55.4)"), 400
+        # A hand-entered rate is recorded as hand-entered, so the site never
+        # presents a staff override as if it came from the live feed.
+        fx.store_rate(cur, rate, "Set manually by consultancy staff")
+        conn.commit()
+    state = fx.describe(cur)
+    cur.close()
+    conn.close()
+    return jsonify(aud_to_inr=state["rate"], source=state["source"],
+                   updated_at=state["fetched_at"], label=state["label"],
+                   message="Exchange rate updated")
 
 
 # ---------------------------------------------------------------- consultancy services

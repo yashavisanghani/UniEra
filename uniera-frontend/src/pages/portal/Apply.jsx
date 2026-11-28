@@ -10,6 +10,7 @@ import {
 import { api, currentUser, errMsg, money } from "../../api";
 import { Card, Button, Field, Spinner, Alert, inputCls } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
+import { useCurrency } from "../../currency";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MAX_MB = 5;
@@ -54,6 +55,7 @@ function Steps({ step }) {
 }
 
 export default function Apply() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const { uniId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();

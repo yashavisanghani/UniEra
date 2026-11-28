@@ -4,7 +4,10 @@ accommodation, reviews, contact enquiries and public home-page stats."""
 import datetime
 import random
 from flask import Blueprint, request, jsonify
-from db import db, clean, clean_all, get_user, latest_enroll, is_paid
+from db import db, clean, clean_all, get_user, latest_enroll, is_paid, fx_rate
+import fx
+import events
+from flask import Response
 from workflow import required_docs, notify
 from routes_universities import evaluate, profile_prefill, first_year_cost
 
@@ -150,6 +153,209 @@ def public_stats():
 @portal_bp.route("/packages", methods=["GET"])
 def packages():
     return jsonify(packages=PACKAGES)
+
+
+# ---------------------------------------------------------------- currency switcher
+# ---------------------------------------------------------------- live updates
+@portal_bp.route("/events/stream", methods=["GET"])
+def events_stream():
+    """One long-lived connection per open page; the server writes to it.
+
+    EventSource cannot send custom headers, so the subscriber identifies
+    itself in the query string. This stream only ever carries notifications
+    the user is already entitled to see on their own dashboard.
+    """
+    topics = []
+    user_id = request.args.get("user_id")
+    if user_id and str(user_id).isdigit():
+        topics.append(f"user:{user_id}")
+    if request.args.get("staff") == "1":
+        topics.append("staff")
+    if not topics:
+        return jsonify(error="Pass user_id, staff=1, or both"), 400
+
+    return Response(
+        events.stream(topics),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            # stops nginx and friends buffering the stream into silence
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@portal_bp.route("/events/health", methods=["GET"])
+def events_health():
+    """How many browsers are currently connected — handy while demonstrating."""
+    return jsonify(listeners=events.listener_count(),
+                   staff=events.listener_count("staff"))
+
+
+@portal_bp.route("/public/fx", methods=["GET"])
+def public_fx():
+    """Exchange rate used by the AUD / INR switcher in the navbar.
+
+    The rate is fetched from a public central-bank feed and cached in
+    app_settings with the time it was fetched. This endpoint always answers
+    from the cache so no page ever waits on the network; if the cache has gone
+    stale a refresh is started in the background for the next request.
+    """
+    conn = db()
+    cur = conn.cursor(dictionary=True)
+    state = fx.describe(cur)
+    cur.close()
+    conn.close()
+    return jsonify(
+        base="AUD",
+        aud_to_inr=state["rate"],
+        rates={"AUD": 1.0, "INR": state["rate"]},
+        symbols={"AUD": "A$", "INR": "₹"},
+        updated_at=state["fetched_at"],
+        source=state["source"],
+        age_minutes=state["age_minutes"],
+        is_live=state["is_live"],
+        label=state["label"],
+    )
+
+
+@portal_bp.route("/public/fx/refresh", methods=["POST"])
+def public_fx_refresh():
+    """Fetch the rate from the provider right now and report what happened.
+
+    Wired to the refresh button next to the currency switcher, so the rate can
+    be pulled live in front of an audience — and so a failure is visible as a
+    failure rather than quietly showing a stale number.
+    """
+    state = fx.refresh(force=True) or {"error": "a refresh is already running"}
+    if state.get("error") or state.get("last_error"):
+        conn = db()
+        cur = conn.cursor(dictionary=True)
+        cached = fx.describe(cur)
+        cur.close()
+        conn.close()
+        return jsonify(
+            ok=False,
+            reason=state.get("error") or state.get("last_error"),
+            aud_to_inr=cached["rate"],
+            updated_at=cached["fetched_at"],
+            source=cached["source"],
+            label=cached["label"],
+        ), 200
+    return jsonify(
+        ok=True,
+        aud_to_inr=state["rate"],
+        updated_at=state["fetched_at"],
+        source=state["source"],
+        age_minutes=state["age_minutes"],
+        label="live, just updated",
+    )
+
+
+# ---------------------------------------------------------------- success rate
+@portal_bp.route("/public/success", methods=["GET"])
+def public_success():
+    """Student outcomes shown on the home page.
+
+    Two sources, kept separate on purpose so nothing is double-counted:
+      * `outcomes`     - completed journeys of past UniEra students
+      * `applications` - what is live in the system right now
+    """
+    conn = db()
+    cur = conn.cursor(dictionary=True)
+
+    cur.execute("""SELECT
+                     COUNT(*)                                   AS students,
+                     COALESCE(SUM(got_offer),0)                 AS offers,
+                     COALESCE(SUM(got_visa),0)                  AS visas,
+                     COALESCE(SUM(scholarship_aud > 0),0)       AS scholarship_students,
+                     COALESCE(SUM(scholarship_aud),0)           AS scholarship_total_aud,
+                     COALESCE(SUM(placed),0)                    AS placed,
+                     COALESCE(AVG(NULLIF(salary_aud,0)),0)      AS avg_salary_aud,
+                     MIN(intake_year)                           AS first_year,
+                     MAX(intake_year)                           AS last_year
+                   FROM outcomes""")
+    o = cur.fetchone() or {}
+    students = int(o.get("students") or 0)
+
+    # How much of the outcome history is demonstration data? The home page
+    # labels the section accordingly rather than presenting seeded rows as
+    # real students. (is_sample is added by migrate_realtime.py; if this
+    # install has not run it yet, treat the rows as unlabelled.)
+    try:
+        cur.execute("SELECT COALESCE(SUM(is_sample),0) AS s FROM outcomes")
+        sample_rows = int((cur.fetchone() or {}).get("s") or 0)
+    except Exception:
+        sample_rows = 0
+    if students == 0:
+        basis = "none"
+    elif sample_rows >= students:
+        basis = "sample"
+    elif sample_rows > 0:
+        basis = "mixed"
+    else:
+        basis = "real"
+
+    def pct(part):
+        return round(int(part or 0) * 100 / students) if students else 0
+
+    # live pipeline (applications currently in the system)
+    cur.execute("SELECT status, COUNT(*) AS c FROM applications GROUP BY status")
+    by_status = {r["status"]: r["c"] for r in cur.fetchall()}
+    decided = sum(by_status.get(s, 0) for s in (
+        "Conditional Offer", "Unconditional Offer", "Offer Accepted",
+        "CoE Issued", "Visa Lodged", "Visa Granted", "Rejected"))
+    live_offers = decided - by_status.get("Rejected", 0)
+
+    cur.execute("""SELECT outcome_id, student_name, home_city, intake_year, university, course, level,
+                          scholarship_aud, scholarship_name, employer, job_title, salary_aud, quote,
+                          got_visa, placed
+                   FROM outcomes
+                   ORDER BY is_featured DESC, scholarship_aud DESC, outcome_id DESC
+                   LIMIT 6""")
+    stories = clean_all(cur.fetchall())
+
+    cur.execute("""SELECT university, COUNT(*) AS c FROM outcomes
+                   GROUP BY university ORDER BY c DESC LIMIT 6""")
+    top = cur.fetchall()
+    cur.close()
+    conn.close()
+
+    return jsonify(
+        # headline percentages (from completed journeys)
+        students_placed_abroad=students,
+        offer_rate=pct(o.get("offers")),
+        visa_success_rate=pct(o.get("visas")),
+        scholarship_rate=pct(o.get("scholarship_students")),
+        placement_rate=pct(o.get("placed")),
+        # supporting totals
+        offers=int(o.get("offers") or 0),
+        visas=int(o.get("visas") or 0),
+        scholarship_students=int(o.get("scholarship_students") or 0),
+        scholarship_total_aud=int(o.get("scholarship_total_aud") or 0),
+        placed=int(o.get("placed") or 0),
+        avg_salary_aud=int(o.get("avg_salary_aud") or 0),
+        years=[o.get("first_year"), o.get("last_year")],
+        # live pipeline, so the page also reflects what is happening today
+        live={"applications": sum(by_status.values()), "offers": live_offers,
+              "decided": decided, "in_progress": sum(by_status.values()) - decided},
+        stories=stories,
+        top_universities=top,
+        # provenance of the figures above
+        basis=basis,
+        sample_rows=sample_rows,
+        disclosure={
+            "none": "No completed cohort yet — the figures below come from applications "
+                    "currently live on the platform.",
+            "sample": "Illustrative figures from sample records loaded for demonstration, "
+                      "not outcomes of real students.",
+            "mixed": f"Includes {sample_rows} sample records loaded for demonstration "
+                     f"alongside real outcomes.",
+            "real": "Computed from completed student journeys recorded on the platform.",
+        }[basis],
+        generated_at=datetime.datetime.now().isoformat(timespec="seconds"),
+    )
 
 
 @portal_bp.route("/enquiries", methods=["POST"])

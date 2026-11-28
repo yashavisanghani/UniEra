@@ -1,8 +1,13 @@
 import { useState, useEffect } from "react";
+import { useCurrency, FxNote } from "../currency";
+import { money } from "../api";
 
-const API = "http://127.0.0.1:5000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
 export default function CostEstimator() {
+  const { isINR, rate, meta } = useCurrency(); // prices follow the AUD / INR switch in the header
+  // stamped when a result comes back, so the figure on screen is dated
+  const [computedAt, setComputedAt] = useState("");
   const [options, setOptions] = useState({ cities: [], levels: [] });
   const [form, setForm] = useState({
     city: "Sydney",
@@ -35,7 +40,15 @@ export default function CostEstimator() {
       });
       const data = await res.json();
       if (!res.ok) setError(data.error || "Something went wrong.");
-      else setResult(data);
+      else {
+        setResult(data);
+        setComputedAt(
+          new Date().toLocaleString("en-IN", {
+            day: "numeric", month: "short", year: "numeric",
+            hour: "2-digit", minute: "2-digit",
+          }),
+        );
+      }
     } catch {
       setError("Could not reach the server. Is the backend running?");
     }
@@ -107,17 +120,33 @@ export default function CostEstimator() {
                 Estimated total for {result.duration_years} years in {result.city}, {result.state}
               </p>
               <p className="text-4xl font-bold mb-2">
-                A${result.total_low_aud.toLocaleString()} &ndash; A${result.total_high_aud.toLocaleString()}
+                {money(result.total_low_aud)} &ndash; {money(result.total_high_aud)}
               </p>
               <p className="text-purple-200 text-sm">
-                Approximately &#8377;{(result.total_low_inr / 100000).toFixed(1)}L &ndash;
-                &#8377;{(result.total_high_inr / 100000).toFixed(1)}L
+                {isINR
+                  ? `About \u20b9${(result.total_low_inr / 100000).toFixed(1)}L \u2013 \u20b9${(
+                      result.total_high_inr / 100000
+                    ).toFixed(1)}L in total`
+                  : `About \u20b9${(result.total_low_inr / 100000).toFixed(1)}L \u2013 \u20b9${(
+                      result.total_high_inr / 100000
+                    ).toFixed(1)}L \u2014 switch to \u20b9 above to see every figure in rupees`}
               </p>
               {result.is_regional && (
                 <p className="mt-4 text-sm bg-white/15 rounded-lg px-4 py-2 inline-block">
                   Regional location &mdash; eligible for extra post-study work rights and migration points.
                 </p>
               )}
+
+              {/* Make the estimate auditable: when it was worked out, and on
+                  what rate. Without this the rupee figure looks like a fixed
+                  number rather than today's conversion. */}
+              <p className="mt-4 text-[11px] text-purple-200/90 leading-relaxed">
+                Computed {computedAt}
+                {" · "}1 A$ = &#8377;{Number(rate).toFixed(2)}
+                {meta.label ? ` (${meta.label})` : ""}
+                {meta.source ? ` · ${meta.source}` : ""}
+                {" · "}tuition and living costs as published for the current intake
+              </p>
             </div>
 
             <h3 className="font-semibold text-slate-700 mb-3">Cost breakdown</h3>
@@ -134,20 +163,21 @@ export default function CostEstimator() {
                   {result.breakdown.map((b) => (
                     <tr key={b.item}>
                       <td className="px-6 py-3 text-slate-700">{b.item}</td>
-                      <td className="px-6 py-3 text-right text-slate-600">A${b.low.toLocaleString()}</td>
-                      <td className="px-6 py-3 text-right text-slate-600">A${b.high.toLocaleString()}</td>
+                      <td className="px-6 py-3 text-right text-slate-600">{money(b.low)}</td>
+                      <td className="px-6 py-3 text-right text-slate-600">{money(b.high)}</td>
                     </tr>
                   ))}
                   <tr className="bg-slate-50 font-semibold text-[#1e1147]">
                     <td className="px-6 py-3">Total</td>
-                    <td className="px-6 py-3 text-right">A${result.total_low_aud.toLocaleString()}</td>
-                    <td className="px-6 py-3 text-right">A${result.total_high_aud.toLocaleString()}</td>
+                    <td className="px-6 py-3 text-right">{money(result.total_low_aud)}</td>
+                    <td className="px-6 py-3 text-right">{money(result.total_high_aud)}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
 
             <p className="text-xs text-slate-400">
+              <FxNote className="block mb-1" />
               Estimate saved to your account (reference #{result.estimate_id}). Figures are indicative
               averages and vary by course and provider.
             </p>

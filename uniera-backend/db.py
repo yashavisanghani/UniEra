@@ -137,6 +137,34 @@ def budget_to_aud(text):
     return n
 
 
+DEFAULT_AUD_TO_INR = 55.0
+
+
+def get_setting(cur, key, default=None):
+    """Read one row out of app_settings (returns default if missing)."""
+    try:
+        cur.execute("SELECT setting_value FROM app_settings WHERE setting_key=%s", (key,))
+        row = cur.fetchone()
+        if not row:
+            return default
+        return row["setting_value"] if isinstance(row, dict) else row[0]
+    except Exception:
+        return default
+
+
+def set_setting(cur, key, value):
+    cur.execute("""INSERT INTO app_settings (setting_key, setting_value) VALUES (%s,%s)
+                   ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)""", (key, str(value)))
+
+
+def fx_rate(cur):
+    """How many rupees one Australian dollar is worth, for the currency switcher."""
+    try:
+        return float(get_setting(cur, "aud_to_inr", DEFAULT_AUD_TO_INR))
+    except (TypeError, ValueError):
+        return DEFAULT_AUD_TO_INR
+
+
 def is_paid(cur, user_id):
     """A student is 'enrolled' with the consultancy once the enrolment fee is paid."""
     if not user_id:

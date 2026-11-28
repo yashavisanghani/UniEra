@@ -54,7 +54,12 @@ export function Spinner({ label = "Loading..." }) {
 }
 
 export function Alert({ type = "error", children, className = "" }) {
-  if (!children) return null;
+  // children can arrive as an array like ["", false] when a caller composes the
+  // message from several expressions; that is still nothing to show.
+  const hasContent = Array.isArray(children)
+    ? children.some((c) => c || c === 0)
+    : Boolean(children);
+  if (!hasContent) return null;
   const map = {
     error: ["bg-red-50 border-red-200 text-red-700", AlertCircle],
     success: ["bg-emerald-50 border-emerald-200 text-emerald-700", CheckCircle2],

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Home as HomeIcon, MapPin, BedDouble, CalendarDays } from "lucide-react";
 import { api, currentUser, errMsg, money, fmtDate } from "../../api";
 import { Card, Button, Field, inputCls, Spinner, Alert, Empty, PageTitle, Modal } from "../../components/ui";
+import { useCurrency } from "../../currency";
 
 const WEEKS = [12, 24, 48];
 
@@ -13,6 +14,7 @@ const STATUS_CLS = {
 };
 
 export default function Accommodation() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [cities, setCities] = useState([]);
   const [city, setCity] = useState(null); // null until we know the default city

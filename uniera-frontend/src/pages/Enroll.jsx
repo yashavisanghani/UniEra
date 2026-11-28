@@ -28,6 +28,7 @@ import {
 import { api, currentUser, saveSession, setEnrolled, errMsg, inr, fmtDate } from "../api";
 import { Card, Button, Field, Alert, Spinner, inputCls } from "../components/ui";
 import PaymentForm from "../components/PaymentForm";
+import { useCurrency } from "../currency";
 
 // ---------------------------------------------------------------- form definition
 // Every field of the old EnrollNow form, grouped into sections.
@@ -134,7 +135,15 @@ const STEPS = ["Profile", "Package", "Payment", "Done"];
 
 // ---------------------------------------------------------------- main page
 export default function Enroll() {
-  const [user, setUser] = useState(currentUser()); // null for visitors — the form creates the account
+  useCurrency(); // re-render this page when the AUD / INR switch is used
+  const nav = useNavigate();
+  const [user, setUser] = useState(currentUser());
+
+  // Enrolment is tied to an account, so a visitor who lands here directly is
+  // sent to sign up and brought back once they have an account and logged in.
+  useEffect(() => {
+    if (!currentUser()) nav("/signup", { replace: true, state: { from: "/enroll" } });
+  }, [nav]);
   const [status, setStatus] = useState(user ? null : { has_profile: false }); // response of /enrollment/status
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState("");
@@ -459,17 +468,19 @@ function ProfileStep({ user, hasProfile, onSaved, onSkip }) {
           <input type="checkbox" name="declaration_agreed" checked={form.declaration_agreed} onChange={change} className="mt-1" />
           I declare that the information provided above is true and accurate to the best of my knowledge.
         </label>
-        <Alert>
-          {error}
-          {emailTaken && (
-            <>
-              {" "}
-              <Link to="/login" state={{ from: "/enroll" }} className="font-semibold underline">
-                Log in to continue enrolling
-              </Link>
-            </>
-          )}
-        </Alert>
+        {(error || emailTaken) && (
+          <Alert>
+            {error}
+            {emailTaken && (
+              <>
+                {" "}
+                <Link to="/login" state={{ from: "/enroll" }} className="font-semibold underline">
+                  Log in to continue enrolling
+                </Link>
+              </>
+            )}
+          </Alert>
+        )}
         <div className="flex flex-wrap justify-between gap-3">
           {hasProfile ? (
             <Button type="button" variant="ghost" onClick={onSkip}>

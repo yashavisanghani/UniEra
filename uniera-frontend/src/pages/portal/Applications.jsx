@@ -1,9 +1,10 @@
 // List of all the student's applications with filter tabs.
 // GET /applications?user_id=
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FileText, Plus, ChevronRight, MapPin, Calendar, GraduationCap } from "lucide-react";
 import { api, currentUser, errMsg, fmtDate } from "../../api";
+import { useLiveRefresh } from "../../live";
 import { Card, Button, Spinner, Alert, Empty, PageTitle, Tabs } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
 import { MiniProgress } from "./Dashboard";
@@ -27,12 +28,17 @@ export default function Applications() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("all");
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api
       .get("/applications", { params: { user_id: user.id } })
       .then((r) => setApps(r.data.applications || []))
       .catch((e) => setError(errMsg(e, "Could not load your applications")));
   }, [user.id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  useLiveRefresh(load);
 
   const count = (key) => (apps || []).filter(FILTERS[key]).length;
   const tabs = [

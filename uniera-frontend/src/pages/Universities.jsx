@@ -7,6 +7,7 @@ import { Search, MapPin, Heart, BookOpen, Award, CalendarDays, Building2, GitCom
 import { api, currentUser, errMsg, money } from "../api";
 import { Card, Spinner, Alert, Empty, PageTitle, inputCls } from "../components/ui";
 import { PageHeader } from "../components/Layout";
+import { useCurrency } from "../currency";
 
 const TIER_STYLE = {
   "Group of Eight": "bg-violet-100 text-violet-700",
@@ -17,6 +18,7 @@ const TIER_STYLE = {
 const EMPTY_FILTERS = { search: "", state: "All", tier: "All", city: "All", field: "All" };
 
 export default function Universities({ portal }) {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [options, setOptions] = useState({ states: [], tiers: [], cities: [], fields: [] });
   const [filters, setFilters] = useState(EMPTY_FILTERS);

@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Menu, X, LayoutDashboard, LogOut, Phone, Mail, MapPin } from "lucide-react";
 import ChatbotWidget from "./ChatbotWidget";
 import { currentUser, logout } from "../api";
+import { CurrencySwitch, FxStatus } from "../currency";
 
 const NAV = [
   { to: "/", label: "Home", end: true },
@@ -11,8 +12,13 @@ const NAV = [
   { to: "/scholarships", label: "Scholarships" },
   { to: "/eligibility", label: "Eligibility" },
   { to: "/cost-estimator", label: "Cost Estimator" },
-  { to: "/track", label: "Track Application" },
 ];
+
+// Only an enrolled student has an application to track, so the link appears
+// once they are enrolled rather than leading everyone to an empty page.
+const ENROLLED_NAV = [{ to: "/track", label: "Track Application" }];
+
+const navFor = (user) => (user?.isEnrolled ? [...NAV, ...ENROLLED_NAV] : NAV);
 
 export function PublicNavbar() {
   const navigate = useNavigate();
@@ -43,7 +49,7 @@ export function PublicNavbar() {
         </Link>
 
         <div className="hidden xl:flex items-center gap-7">
-          {NAV.map((n) => (
+          {navFor(user).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={linkCls}>
               {n.label}
             </NavLink>
@@ -51,6 +57,7 @@ export function PublicNavbar() {
         </div>
 
         <div className="flex items-center gap-3">
+          <CurrencySwitch className="hidden sm:inline-flex" />
           {user ? (
             <>
               <span className="text-sm text-slate-600 hidden md:inline">Hi, {user.name.split(" ")[0] || "there"}</span>
@@ -75,11 +82,14 @@ export function PublicNavbar() {
             </>
           ) : (
             <>
-              <Link to="/login" className="text-[15px] text-slate-700 hover:text-[#7c3aed] hidden sm:inline">
-                Login
+              <Link to="/signup" className="text-[15px] text-slate-700 hover:text-[#7c3aed] hidden sm:inline">
+                Sign up
               </Link>
+              {/* Enrolment needs an account, so a visitor is sent to sign up
+                  first and returned here once they have logged in. */}
               <Link
-                to="/enroll"
+                to="/signup"
+                state={{ from: "/enroll" }}
                 className="bg-gradient-to-r from-[#1e1147] to-[#7c3aed] text-white px-6 py-2.5 rounded-full text-sm font-semibold hover:opacity-90 shadow-md shadow-violet-200"
               >
                 Enroll Now
@@ -93,14 +103,18 @@ export function PublicNavbar() {
       </div>
       {open && (
         <div className="xl:hidden border-t border-slate-100 px-4 py-3 flex flex-col gap-3 bg-white">
-          {NAV.map((n) => (
+          {navFor(user).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={linkCls} onClick={() => setOpen(false)}>
               {n.label}
             </NavLink>
           ))}
+          <div className="flex items-center gap-2 sm:hidden pt-1">
+            <span className="text-sm text-slate-500">Show prices in</span>
+            <CurrencySwitch />
+          </div>
           {!user && (
-            <Link to="/login" className="text-slate-700" onClick={() => setOpen(false)}>
-              Login
+            <Link to="/signup" className="text-slate-700" onClick={() => setOpen(false)}>
+              Sign up
             </Link>
           )}
         </div>
@@ -149,8 +163,11 @@ export function Footer() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-white/10 py-4 text-center text-xs text-slate-500">
-        © 2026 UniEra · Currently supporting admissions to Australia
+      {/* The exchange rate behind every rupee figure on the site, with the
+          time it was fetched and a button to fetch it again. */}
+      <div className="border-t border-white/10 py-4 px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <span>© 2026 UniEra · Currently supporting admissions to Australia</span>
+        <FxStatus dark />
       </div>
     </footer>
   );

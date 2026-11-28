@@ -6,6 +6,7 @@ import { Heart, Trash2, Scale, GraduationCap, MapPin, ExternalLink, Award } from
 import { api, currentUser, errMsg, money, fmtDate } from "../../api";
 import { Card, Button, Spinner, Alert, Empty, PageTitle, Tabs, inputCls } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
+import { useCurrency } from "../../currency";
 
 const LEVELS = ["Masters", "Bachelors", "PhD"];
 
@@ -26,6 +27,7 @@ function Row({ label, items, render, highlight }) {
 }
 
 export default function Shortlist() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const navigate = useNavigate();
   const [data, setData] = useState(null);

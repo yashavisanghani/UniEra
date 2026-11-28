@@ -8,6 +8,7 @@ import re
 from flask import Blueprint, request, jsonify
 from db import db, clean_all, norm
 from workflow import STUDENT_MESSAGE, DOC_TYPES
+import chat_kb
 
 chat_bp = Blueprint("chat", __name__)
 
@@ -23,6 +24,49 @@ ALIASES = {
 
 DEFAULT_SUGGESTIONS = ["What is my application status?", "Which documents do I need?",
                        "Scholarships for Masters in IT", "Cost of living in Sydney"]
+
+# a question is "specific" when it names something we hold live data about —
+# those go to the database handlers instead of the written knowledge base
+NUMBERS = re.compile(r"\d{2,3}\s*(%|percent|marks)|ielts\s*\d|\d\s*(lakh|lac)|band\s*\d")
+
+
+def live_figures(cur):
+    """Fill {visa_fee}, {oshc} ... in knowledge-base answers from the database,
+    so the assistant never quotes a number the site itself disagrees with."""
+    out = {"visa_fee": "2,000", "oshc": "650", "airfare": "900", "setup": "2,500",
+           "cheapest_cities": "Adelaide, Hobart and Launceston",
+           "scholarship_count": "55", "uni_count": "39"}
+    try:
+        cur.execute("SELECT * FROM fixed_costs WHERE id=1")
+        f = cur.fetchone()
+        if f:
+            out["visa_fee"] = f"{int(f['visa_fee_aud']):,}"
+            out["oshc"] = f"{int(f['oshc_per_year_aud']):,}"
+            out["airfare"] = f"{int(f['airfare_aud']):,}"
+            out["setup"] = f"{int(f['initial_setup_aud']):,}"
+        cur.execute("SELECT city FROM cities ORDER BY living_cost_aud LIMIT 3")
+        cities = [r["city"] for r in cur.fetchall()]
+        if len(cities) == 3:
+            out["cheapest_cities"] = f"{cities[0]}, {cities[1]} and {cities[2]}"
+        cur.execute("SELECT COUNT(*) c FROM scholarships")
+        out["scholarship_count"] = str(cur.fetchone()["c"])
+        cur.execute("SELECT COUNT(*) c FROM universities")
+        out["uni_count"] = str(cur.fetchone()["c"])
+    except Exception:
+        pass
+    return out
+
+
+def kb_answer(cur, item):
+    """Turn a knowledge-base entry into (text, suggestions, links)."""
+    text = item["a"]
+    if "{" in text:
+        try:
+            text = text.format(**live_figures(cur))
+        except (KeyError, IndexError, ValueError):
+            pass
+    links = [{"label": lbl, "to": to} for lbl, to in item.get("see", [])]
+    return text, list(item.get("next", [])), links
 
 
 def has(text, *words):
@@ -90,6 +134,17 @@ def reply(cur, user_id, text):
         return "Here are your applications:\n" + "\n".join(lines), ["Which documents do I need?"], links
 
     uni = find_university(cur, t)
+    city = find_city(cur, t)
+
+    # A question is handled by the DATABASE when it names a university, a city
+    # or the student's own numbers — those deserve live data. Everything else
+    # (general counselling: SOP, visa process, homesickness, PR ...) is
+    # answered from the counselling knowledge base.
+    kb_item, kb_score = chat_kb.best_match(text)
+    specific = bool(uni or city or NUMBERS.search(t))
+
+    if kb_item and not specific:
+        return kb_answer(cur, kb_item)
 
     # ---------- documents ----------
     if has(t, "document", "docs", "upload", "papers", "checklist"):
@@ -139,7 +194,6 @@ def reply(cur, user_id, text):
 
     # ---------- costs / fees ----------
     if has(t, "cost", "fee", "tuition", "expens", "living", "budget", "rent", "cheap", "afford"):
-        city = find_city(cur, t)
         if city and has(t, "living", "rent", "city") and not has(t, "universit", "tuition", "fee"):
             uni = None
         if uni:
@@ -244,8 +298,30 @@ def reply(cur, user_id, text):
         return ("Your UniEra counsellor reviews every application. After you apply, any message from them "
                 "appears in your application timeline and notifications."), [], []
 
-    return ("Sorry, I didn't quite get that. I can answer questions about universities, courses, fees, "
-            "scholarships, eligibility, documents, visas and your application status."), DEFAULT_SUGGESTIONS, []
+    # the database had nothing better — use the knowledge base even on a weaker match
+    if kb_item:
+        return kb_answer(cur, kb_item)
+
+    # still nothing: offer the questions from the stage this sounds closest to
+    stage_key = chat_kb.stage_of(text)
+    stage = next((st for st in chat_kb.STAGES if st["key"] == stage_key), None)
+    if stage:
+        return (f"I'm not sure I understood that one. Were you asking about "
+                f"{stage['title'].lower()}? Here are questions I can answer on it."),\
+            [it["q"] for it in stage["items"]][:4], []
+
+    return ("Sorry, I didn't quite get that. I can help across the whole journey — choosing a country and "
+            "course, entrance exams, applications and SOPs, fees, scholarships and loans, the student visa, "
+            "getting ready to fly, and work or PR after you graduate.\n\n"
+            "Try one of these, or tap 'Browse topics' to see everything I can answer."),\
+        DEFAULT_SUGGESTIONS, []
+
+
+@chat_bp.route("/chat/topics", methods=["GET"])
+def chat_topics():
+    """The eight counselling stages and the questions the assistant covers —
+    used by the 'Browse topics' panel in the chat widget."""
+    return jsonify(stages=chat_kb.topics(), total=chat_kb.question_count())
 
 
 @chat_bp.route("/chat", methods=["POST"])

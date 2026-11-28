@@ -1,4 +1,7 @@
 import axios from "axios";
+// Currency formatting lives in fx.js and follows the AUD / INR switch in the
+// navbar. Re-exported here so every page can keep importing { money, inr }.
+export { money, inr, moneyShort, getCurrency, getRate } from "./fx";
 
 // One place for the backend URL. Override with VITE_API_URL in a .env file if needed.
 export const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
@@ -45,14 +48,10 @@ export const logout = () => {
   window.dispatchEvent(new Event("auth-change"));
 };
 
-export const inr = (n) => `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
-
 export const errMsg = (e, fallback = "Something went wrong") =>
   e?.response?.data?.error ||
   e?.response?.data?.message ||
   (e?.response ? fallback : "Could not reach the server. Is the backend running?");
-
-export const money = (n) => `A$${Math.round(Number(n || 0)).toLocaleString()}`;
 
 export const fmtDate = (d, withTime = false) => {
   if (!d) return "";

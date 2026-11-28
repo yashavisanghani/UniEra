@@ -5,6 +5,7 @@ import { api, currentUser, errMsg, inr, fmtDate } from "../../api";
 import { Card, Button, Spinner, Alert, Empty, PageTitle, Tabs, Modal } from "../../components/ui";
 import StatusBadge from "../../components/StatusBadge";
 import PaymentForm from "../../components/PaymentForm";
+import { useCurrency } from "../../currency";
 
 const TESTS = ["All", "IELTS", "PTE", "TOEFL", "Duolingo", "GRE", "GMAT"];
 const MODES = ["All", "Online", "Offline"];
@@ -18,6 +19,7 @@ const ENGLISH_TESTS = [
 ];
 
 export default function TestPrep() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [batches, setBatches] = useState([]);
   const [bookings, setBookings] = useState([]);

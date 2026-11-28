@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import ChatbotWidget from "./ChatbotWidget";
 import { api, currentUser, logout, fmtDate } from "../api";
+import { CurrencySwitch } from "../currency";
+import { LiveProvider, LiveDot } from "../live";
 
 const PORTAL_NAV = [
   { to: "/portal", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -118,6 +120,7 @@ export default function PortalLayout() {
   );
 
   return (
+    <LiveProvider userId={user?.id}>
     <div className="h-screen flex bg-slate-50">
       <div className="hidden lg:flex">{Side}</div>
       {open && (
@@ -137,6 +140,8 @@ export default function PortalLayout() {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <LiveDot className="hidden sm:inline-flex" />
+            <CurrencySwitch />
             {user && <Bell_ user={user} />}
             <Link
               to="/portal/profile"
@@ -154,5 +159,6 @@ export default function PortalLayout() {
       </div>
       <ChatbotWidget />
     </div>
+    </LiveProvider>
   );
 }

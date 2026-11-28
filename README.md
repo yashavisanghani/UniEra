@@ -6,6 +6,14 @@ After that, UniEra (not the student) submits applications to universities using 
 
 **Stack:** React (Vite) + Tailwind CSS · Python Flask · MySQL
 
+> **New:** the AUD→INR rate is now fetched live from the European Central Bank
+> feed, and reference data carries its source and verified date.
+> Read **`REALTIME_CHANGES.md`** first — it has the one extra setup step.
+>
+> **Live updates:** the student portal and the counsellor desk hold an open
+> connection to the server, so a status change on one appears instantly on the
+> other. See `LIVE_UPDATES.md`, and `DEMO_SCRIPT.md` for how to show it.
+
 ---
 
 ## 1. Run it on Windows
@@ -21,8 +29,13 @@ After that, UniEra (not the student) submits applications to universities using 
 ```bat
 cd uniera-backend
 pip install -r requirements.txt
+python migrate_realtime.py
 python app.py
 ```
+
+`migrate_realtime.py` is run **once**, the first time only. It adds the data-source
+and verified-date columns used by the live exchange rate and the provenance
+labels — see `REALTIME_CHANGES.md`.
 Runs on http://127.0.0.1:5000 — open http://127.0.0.1:5000/api/hello to check.
 DB login is `root` with an empty password (change in `db.py` or set `DB_PASSWORD`).
 
@@ -102,4 +115,16 @@ Conditional / Unconditional Offer (or Rejected) → Offer Accepted → CoE Issue
 - Loan interest rates, test-prep batches and accommodation listings are **indicative sample data**.
 - Students log in with a stored user id (fine for a prototype); the counsellor desk uses a signed token.
 - Reviews on the home page appear only after enrolled students post them (no fake reviews).
--    DevOps SLA 2026 - edited on GitHub
+
+## 4. DevOps (SLA 2026)
+
+| Tool | File(s) | What it does |
+|---|---|---|
+| Git / GitHub | this repo | Version control (`main` + `git-practice` branches) |
+| Jenkins | `Jenkinsfile` | Checkout → install backend & frontend deps → build → deploy |
+| Selenium | `devops/selenium/` | Automated UI tests: home, universities, signup validation |
+| Docker | `docker-compose.yml`, `uniera-backend/Dockerfile`, `uniera-frontend/Dockerfile` | `docker compose up --build` runs MySQL + Flask + React + phpMyAdmin |
+| Ansible | `devops/ansible/` | Installs the software and deploys UniEra on a server |
+
+With Docker: frontend http://localhost:3000, API http://localhost:5000, phpMyAdmin http://localhost:8081.
+

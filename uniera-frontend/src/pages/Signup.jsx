@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { User, Mail, Lock, Phone } from "lucide-react";
 import AuthSidePanel from "../components/AuthSidePanel";
-import { api, saveSession, errMsg } from "../api";
+import { api, errMsg } from "../api";
 
 export default function Signup() {
   const navigate = useNavigate();
@@ -36,10 +36,11 @@ export default function Signup() {
     setLoading(true);
     try {
       await api.post("/signup", form);
-      // log the new student in straight away so they can continue to enrolment
-      const res = await api.post("/login", { email: form.email, password: form.password });
-      saveSession(res.data);
-      navigate(location.state?.from || "/", { replace: true });
+      // account created -> send the student to the login page (email pre-filled)
+      navigate("/login", {
+        replace: true,
+        state: { ...location.state, email: form.email, justSignedUp: true },
+      });
     } catch (err) {
       setError(errMsg(err, "Signup failed"));
     }

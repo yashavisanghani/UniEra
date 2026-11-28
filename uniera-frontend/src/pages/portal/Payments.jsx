@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CreditCard, Receipt, Printer, Wallet, Sparkles } from "lucide-react";
 import { api, currentUser, errMsg, fmtDate, inr } from "../../api";
 import { Card, Button, Spinner, Alert, Empty, PageTitle, StatCard, Modal } from "../../components/ui";
+import { useCurrency } from "../../currency";
 
 // Enrollment fees are charged as package price + 18% GST, so the amount already includes GST.
 function splitGst(p) {
@@ -92,6 +93,7 @@ function Invoice({ p, user }) {
 }
 
 export default function Payments() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");

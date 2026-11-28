@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageCircle, X, Send, Bot } from "lucide-react";
+import { MessageCircle, X, Send, Bot, LayoutGrid, ChevronLeft } from "lucide-react";
 import { api, currentUser } from "../api";
 
 const WELCOME = {
   sender: "bot",
   message:
-    "Hi! I'm the UniEra Assistant 🎓 Ask me about universities, courses, fees, scholarships, eligibility, documents, visas or your application status.",
+    "Hi! I'm the UniEra Assistant \u{1F393} I'm trained on the full counselling journey — choosing a country " +
+    "and course, entrance exams, applications and SOPs, fees, scholarships and loans, the student visa, " +
+    "pre-departure, and work or PR after you graduate.\n\nAsk me anything, or tap Browse topics below.",
 };
 const STARTERS = [
   "What is my application status?",
@@ -31,8 +33,18 @@ export default function ChatbotWidget() {
   const [suggestions, setSuggestions] = useState(STARTERS);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
+  const [topics, setTopics] = useState(null);     // the 8 counselling stages
+  const [browsing, setBrowsing] = useState(false);
+  const [openStage, setOpenStage] = useState(null);
   const endRef = useRef(null);
   const loaded = useRef(false);
+
+  // load the list of questions the assistant covers, once
+  useEffect(() => {
+    if (open && !topics) {
+      api.get("/chat/topics").then((r) => setTopics(r.data)).catch(() => {});
+    }
+  }, [open, topics]);
 
   useEffect(() => {
     if (open && user && !loaded.current) {
@@ -52,6 +64,8 @@ export default function ChatbotWidget() {
     const msg = (text ?? input).trim();
     if (!msg) return;
     setInput("");
+    setBrowsing(false);
+    setOpenStage(null);
     setMessages((m) => [...m, { sender: "user", message: msg }]);
     setTyping(true);
     try {
@@ -82,15 +96,72 @@ export default function ChatbotWidget() {
             <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center">
               <Bot size={20} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="font-semibold leading-tight">UniEra Assistant</p>
-              <p className="text-xs text-purple-200">Usually replies instantly</p>
+              <p className="text-xs text-purple-200 truncate">
+                {topics ? `${topics.total} counselling questions across ${topics.stages.length} stages`
+                        : "Usually replies instantly"}
+              </p>
             </div>
+            <button
+              onClick={() => { setBrowsing(!browsing); setOpenStage(null); }}
+              title="Browse what I can answer"
+              className={`p-1.5 rounded transition ${browsing ? "bg-white/25" : "hover:bg-white/10"}`}
+            >
+              <LayoutGrid size={18} />
+            </button>
             <button onClick={() => setOpen(false)} className="p-1 hover:bg-white/10 rounded">
               <X size={20} />
             </button>
           </div>
 
+          {browsing ? (
+            <div className="flex-1 overflow-y-auto bg-slate-50">
+              {!openStage ? (
+                <div className="p-3">
+                  <p className="text-xs text-slate-500 px-1 pb-2">
+                    Pick a stage of your journey to see the questions I can answer.
+                  </p>
+                  <div className="space-y-2">
+                    {(topics?.stages || []).map((st, i) => (
+                      <button
+                        key={st.key}
+                        onClick={() => setOpenStage(st)}
+                        className="w-full text-left bg-white border border-slate-200 rounded-xl px-3.5 py-3 hover:border-[#7c3aed] transition"
+                      >
+                        <p className="text-sm font-semibold text-[#1e1147]">
+                          <span className="text-[#7c3aed]">{i + 1}.</span> {st.title}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">{st.blurb}</p>
+                        <p className="text-[11px] text-slate-400 mt-1">{st.questions.length} questions</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3">
+                  <button
+                    onClick={() => setOpenStage(null)}
+                    className="flex items-center gap-1 text-xs text-[#7c3aed] font-medium mb-2 px-1"
+                  >
+                    <ChevronLeft size={14} /> All stages
+                  </button>
+                  <p className="text-sm font-semibold text-[#1e1147] px-1 mb-2">{openStage.title}</p>
+                  <div className="space-y-1.5">
+                    {openStage.questions.map((q) => (
+                      <button
+                        key={q}
+                        onClick={() => send(q)}
+                        className="w-full text-left text-sm bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-slate-700 hover:border-[#7c3aed] hover:text-[#7c3aed] transition"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
             {messages.map((m, i) => (
               <div key={i} className={`flex ${m.sender === "user" ? "justify-end" : "justify-start"}`}>
@@ -134,9 +205,16 @@ export default function ChatbotWidget() {
             )}
             <div ref={endRef} />
           </div>
+          )}
 
-          {suggestions.length > 0 && (
+          {!browsing && suggestions.length > 0 && (
             <div className="px-3 pt-2 flex gap-2 overflow-x-auto bg-white">
+              <button
+                onClick={() => setBrowsing(true)}
+                className="shrink-0 text-xs font-medium border border-violet-200 bg-violet-50 text-[#7c3aed] rounded-full px-3 py-1.5 hover:bg-violet-100 flex items-center gap-1"
+              >
+                <LayoutGrid size={12} /> Browse topics
+              </button>
               {suggestions.map((s) => (
                 <button
                   key={s}

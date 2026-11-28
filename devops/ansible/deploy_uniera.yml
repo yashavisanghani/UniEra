@@ -7,7 +7,7 @@
   become: yes
 
   vars:
-    repo_url: https://github.com/YOUR-USERNAME/UniEra.git     # <-- your PUBLIC GitHub repo (Task 1)
+    repo_url: https://github.com/yashavisanghani/UniEra.git     # <-- your PUBLIC GitHub repo (Task 1)
     app_dir: /opt/uniera
     db_name: uniera
     db_user: uniera

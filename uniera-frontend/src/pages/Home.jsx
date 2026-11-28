@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { api, currentUser, errMsg, inr } from "../api";
 import { Card, Button, Field, Alert, Spinner, Tabs, inputCls } from "../components/ui";
+import SuccessStats from "../components/SuccessStats";
+import { useCurrency } from "../currency";
 
 // ---------------------------------------------------------------- static content
 const SERVICES = [
@@ -84,6 +86,7 @@ const FAQS = [
 
 // ---------------------------------------------------------------- page
 export default function Home() {
+  useCurrency(); // re-render this page when the AUD / INR switch is used
   const user = currentUser();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +110,7 @@ export default function Home() {
       <StatsStrip stats={stats} loading={loading} error={error} />
       <Services />
       <HowItWorks />
+      <SuccessStats />
       <Partners stats={stats} loading={loading} error={error} />
       <Packages stats={stats} loading={loading} error={error} />
       <Reviews stats={stats} loading={loading} />

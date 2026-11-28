@@ -184,7 +184,41 @@ TABLES = [
         status VARCHAR(20) DEFAULT 'New',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )""",
+    # key/value settings edited by staff — currently the AUD -> INR rate used
+    # by the currency switcher, so the rate is never hard-coded in the code.
+    """CREATE TABLE IF NOT EXISTS app_settings (
+        setting_key VARCHAR(50) PRIMARY KEY,
+        setting_value VARCHAR(120),
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )""",
+    # Outcomes of past UniEra students — what the success-rate section on the
+    # home page is built from (offers, scholarships, visas, placements).
+    """CREATE TABLE IF NOT EXISTS outcomes (
+        outcome_id INT AUTO_INCREMENT PRIMARY KEY,
+        student_name VARCHAR(120),
+        home_city VARCHAR(60),
+        intake_year INT,
+        university VARCHAR(150),
+        course VARCHAR(150),
+        level VARCHAR(30),
+        got_offer TINYINT(1) DEFAULT 1,
+        got_visa TINYINT(1) DEFAULT 0,
+        scholarship_aud INT DEFAULT 0,
+        scholarship_name VARCHAR(160),
+        placed TINYINT(1) DEFAULT 0,
+        employer VARCHAR(120),
+        job_title VARCHAR(120),
+        salary_aud INT DEFAULT 0,
+        quote VARCHAR(400),
+        is_featured TINYINT(1) DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX (intake_year)
+    )""",
 ]
+
+DEFAULT_SETTINGS = {
+    "aud_to_inr": "55",          # 1 AUD = x INR, editable by staff
+}
 
 FIELD_FACTOR = {"IT": 1.0, "Business": 0.95, "Engineering": 1.06, "Health": 1.02, "Research": 0.92}
 
@@ -200,6 +234,10 @@ def tier_positions(cur):
 
 def seed(conn):
     cur = conn.cursor(dictionary=True)
+
+    # ---- settings (FX rate) ----
+    for key, value in DEFAULT_SETTINGS.items():
+        cur.execute("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES (%s,%s)", (key, value))
 
     # ---- staff login ----
     cur.execute("SELECT COUNT(*) AS c FROM staff_users")
@@ -264,7 +302,7 @@ def ensure_tables():
         cur.execute(sql)
     # make sure text columns can store ₹, emoji etc. (older MySQL/XAMPP defaults to latin1)
     for t in ("notifications", "chat_messages", "application_status_history", "loan_applications",
-              "reviews", "enquiries", "applications", "university_details"):
+              "reviews", "enquiries", "applications", "university_details", "outcomes"):
         cur.execute(f"SELECT CCSA.character_set_name FROM information_schema.TABLES T JOIN "
                     f"information_schema.COLLATION_CHARACTER_SET_APPLICABILITY CCSA "
                     f"ON CCSA.collation_name = T.table_collation WHERE T.table_schema = DATABASE() "
